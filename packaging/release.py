@@ -1,6 +1,6 @@
 """Comprobaciones y latest.json de las versiones. Lo usan los workflows.
 
-python packaging/release.py check v1.2.3                     etiqueta, versión y secretos
+python packaging/release.py check v1.2.3                     etiqueta, versión, notas y secretos
 python packaging/release.py key <archivo.sig>                la firma es de la llave de la app
 python packaging/release.py bundle v1.2.3 <origen> <destino> nombres públicos y latest.json
 """
@@ -64,6 +64,8 @@ def check_key(signature, name):
 
 def check(tag):
     version(tag)
+    if read("RELEASE_NOTES.md").splitlines()[0] != f"# Lume Pad {tag}":
+        fail(f"RELEASE_NOTES.md no es de la versión {tag}")
     for name in SECRETS:
         if not os.environ.get(name):
             fail(f"Falta el secreto de {name}")

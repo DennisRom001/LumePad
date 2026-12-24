@@ -109,7 +109,7 @@ cargo run --release
 | `cargo clippy --all-targets` | Revisa el código |
 | `cargo packager --release` | Crea los instaladores en `target/packager/` (necesita `cargo install cargo-packager --version 0.11.8 --locked`) |
 
-Para publicar una versión, pon el número en `Cargo.toml` y sube una etiqueta que coincida, como `v0.2.0`. GitHub Actions la compila, la prueba, la firma y la publica.
+Para publicar una versión, pon el número en `Cargo.toml`, escribe `RELEASE_NOTES.md` y sube una etiqueta que coincida, como `v0.2.0`. GitHub Actions la compila, la prueba, la firma y la publica.
 
 ## Licencia
 

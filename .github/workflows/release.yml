@@ -67,7 +67,7 @@ jobs:
           # etiqueta falla a veces porque la lista de GitHub tarda en actualizarse.
           id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
             -f tag_name="$TAG" -f name="Lume Pad $TAG" \
-            -f body="Installers for Windows, macOS and Linux. Existing installations can update from Settings (Ajustes → Buscar actualizaciones)." \
+            -F body=@RELEASE_NOTES.md \
             -F draft=true --jq .id)
           [ -n "$id" ] || { echo "::error::GitHub no devolvió el id de la release"; exit 1; }
           # Si algo falla no queda un borrador a medias.

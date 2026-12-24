@@ -111,7 +111,7 @@ cargo run --release
 | `cargo clippy --all-targets` | Checks the code |
 | `cargo packager --release` | Builds the installers in `target/packager/` (needs `cargo install cargo-packager --version 0.11.8 --locked`) |
 
-To release a version, set the number in `Cargo.toml`, then push a matching tag such as `v0.2.0`. GitHub Actions builds, tests, signs and publishes it.
+To release a version, set the number in `Cargo.toml` and write `RELEASE_NOTES.md`, then push a matching tag such as `v0.2.0`. GitHub Actions builds, tests, signs and publishes it.
 
 ## License
 
