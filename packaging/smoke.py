@@ -28,10 +28,10 @@ OLD = "https://github.com/DennisRom001/LumePad/releases/download/v0.1.0/LumePad_
 PORT = 47811
 
 
-def run(*command, ok=True, **options):
+def run(*command, ok=True, timeout=300, **options):
     command = [str(c) for c in command]
     print("$", *command, flush=True)
-    done = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=300, **options)
+    done = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=timeout, **options)
     if ok and done.returncode:
         raise SystemExit(f"código {done.returncode}\n{done.stdout}\n{done.stderr}")
     return done.stdout.strip()
@@ -296,10 +296,16 @@ def linux():
 
     print("== DEB: de la v0.1.0 a esta")
     env = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
-    run("sudo", "-E", "apt-get", "install", "-y", old("amd64.deb"), env=env)
+
+    # La v0.1.0 arrastra WebKit entero y los servidores de Ubuntu a veces van muy despacio.
+    def apt(file):
+        retry = ["-o", "Acquire::Retries=5", "-o", "Acquire::http::Timeout=30"]
+        run("sudo", "-E", "apt-get", *retry, "install", "-y", file, env=env, timeout=1200)
+
+    apt(old("amd64.deb"))
     assert installed() == "0.1.0", installed()
     seed(data)
-    run("sudo", "-E", "apt-get", "install", "-y", package(".deb"), env=env)
+    apt(package(".deb"))
     assert installed() == VERSION, installed()
     entry = pathlib.Path("/usr/share/applications/lume-pad.desktop")
     print(entry.read_text())
@@ -346,6 +352,8 @@ def linux():
 if __name__ == "__main__":
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("Solo para GitHub Actions: instala y desinstala Lume Pad de verdad.")
+    # La caché de compilación puede traer capturas de otra ejecución.
+    shutil.rmtree(SHOTS, ignore_errors=True)
     serve()
     {"win32": windows, "darwin": macos, "linux": linux}[sys.platform]()
     print("Instaladores: correcto")
