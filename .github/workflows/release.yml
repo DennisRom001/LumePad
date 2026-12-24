@@ -1,13 +1,14 @@
-# Publica una versión al subir una etiqueta: git tag v0.1.0 && git push origin v0.1.0
+# Publica una versión al subir una etiqueta: git tag v1.2.3 && git push origin v1.2.3
 #
-#   1. check    versión, secretos y pubkey correctos, antes de gastar minutos
-#   2. build    Windows, macOS (universal) y Linux en paralelo, con artefactos firmados
-#   3. publish  crea el borrador, sube todo con un único latest.json y lo hace público
+#   1. check    versión y secretos, antes de gastar minutos
+#   2. build    los mismos pasos que el CI en los tres sistemas, con la llave de la app
+#   3. publish  comprueba las firmas, crea el borrador, sube todo con un único latest.json y lo hace público
 #
 # La release no existe hasta que las tres plataformas terminan, y es un borrador
 # hasta que está completa: el actualizador nunca ve una versión a medias.
 #
-# Secretos: TAURI_SIGNING_PRIVATE_KEY y TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+# Los secretos conservan su nombre de la v0.1.0: es la misma llave, y cambiarla dejaría a
+# las copias instaladas sin poder actualizarse.
 name: Release
 
 on:
@@ -28,73 +29,19 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: npm ci
-      - run: node scripts/release.mjs preflight "$TAG"
+      - run: python3 packaging/release.py check "$TAG"
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   build:
     needs: check
-    strategy:
-      matrix:
-        include:
-          - name: windows
-            os: windows-latest
-            args: --bundles nsis,msi
-          - name: macos
-            os: macos-latest
-            args: --target universal-apple-darwin --bundles app,dmg
-          - name: linux
-            os: ubuntu-22.04
-            args: --bundles appimage,deb
-    name: build (${{ matrix.name }})
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Dependencias de Tauri (Ubuntu)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev build-essential patchelf xdg-utils
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      - name: Rust estable
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-
-      - name: Arquitecturas de macOS
-        if: runner.os == 'macOS'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-
-      - run: npm ci
-
-      - name: Compilar y firmar
-        run: npx tauri build --config src-tauri/tauri.release.conf.json ${{ matrix.args }} -- --locked
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.name }}
-          if-no-files-found: error
-          retention-days: 3
-          # Un solo nivel: Tauri deja sus herramientas en bundle/appimage/tools.
-          path: |
-            src-tauri/target/**/release/bundle/*/*.exe
-            src-tauri/target/**/release/bundle/*/*.msi
-            src-tauri/target/**/release/bundle/*/*.dmg
-            src-tauri/target/**/release/bundle/*/*.app.tar.gz
-            src-tauri/target/**/release/bundle/*/*.AppImage
-            src-tauri/target/**/release/bundle/*/*.deb
-            src-tauri/target/**/release/bundle/*/*.sig
+    uses: ./.github/workflows/build.yml
+    with:
+      release: true
+    secrets:
+      SIGN_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      SIGN_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   publish:
     needs: build
@@ -103,15 +50,13 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
+          pattern: "{windows,macos,linux}"
 
       - name: Preparar archivos y latest.json
-        run: node scripts/release.mjs bundle "$TAG" artifacts release
+        run: python3 packaging/release.py bundle "$TAG" artifacts release
 
       - name: Publicar
         env:

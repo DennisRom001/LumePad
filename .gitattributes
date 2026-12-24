@@ -3,3 +3,6 @@
 *.ico binary
 *.icns binary
 *.gif binary
+*.ttf binary
+*.rgba binary
+*.bin binary
