@@ -477,6 +477,118 @@ fn the_mouse_reaches_every_layer() {
     assert_eq!(b.text(), "¡hola");
 }
 
+/// La ventana solo repinta lo que cambia. Tras cada paso tiene que quedar igual que si se
+/// hubiera dibujado entera.
+#[test]
+fn partial_repaints_leave_no_traces() {
+    use iced::advanced::{mouse, renderer::Headless, renderer::Style};
+    use iced_runtime::{user_interface::Cache, UserInterface};
+    use iced_tiny_skia::{
+        graphics::{damage, Viewport},
+        Layer, Renderer,
+    };
+    crate::ui::fonts::load();
+    let dir = tempfile::tempdir().unwrap();
+    let text = file(dir.path(), "notas.txt", "uno\ndos ñandú\ntres\n");
+    let json = file(dir.path(), "datos.json", "{\"a\": [1, 2]}\n");
+    let mut b = Bench::new(&dir.path().join("datos"), &[&text, &json]);
+    let size = Size::new(900.0, 600.0);
+    b.app.size = size;
+
+    let mut renderer: Renderer = iced::futures::executor::block_on(<Renderer as Headless>::new(
+        crate::ui::fonts::UI,
+        16.0.into(),
+        None,
+    ))
+    .unwrap();
+    let viewport = Viewport::with_physical_size(Size::new(900, 600), 1.0);
+    let whole = [iced::Rectangle::with_size(size)];
+    let mut mask = tiny_skia::Mask::new(900, 600).unwrap();
+    let mut seen = tiny_skia::Pixmap::new(900, 600).unwrap();
+    // Como la app: lo que no cambia conserva su texto ya calculado.
+    let mut cache = Cache::new();
+    let mut before: Option<(Vec<Layer>, iced::Color)> = None;
+
+    let mut step = |b: &mut Bench, name: &str| {
+        let style = b.app.style(&iced::Theme::Light);
+        let mut ui = UserInterface::build(
+            b.app.view(),
+            size,
+            std::mem::take(&mut cache),
+            &mut renderer,
+        );
+        let text = Style {
+            text_color: style.text_color,
+        };
+        let cursor = mouse::Cursor::Unavailable;
+        ui.draw(&mut renderer, &iced::Theme::Light, &text, cursor);
+        let background = style.background_color;
+        let layers = renderer.layers().to_vec();
+        let changed = match &before {
+            Some((old, color)) if *color == background => {
+                let changed = damage::diff(old, &layers, |l| vec![l.bounds], Layer::damage);
+                damage::group(changed, whole[0])
+            }
+            _ => whole.to_vec(),
+        };
+        if !changed.is_empty() {
+            let mut pixels = seen.as_mut();
+            renderer.draw(&mut pixels, &mut mask, &viewport, &changed, background);
+        }
+        let mut full = tiny_skia::Pixmap::new(900, 600).unwrap();
+        renderer.draw(&mut full.as_mut(), &mut mask, &viewport, &whole, background);
+        // Un borde suavizado puede variar un poco al recortarlo; un resto de texto, mucho.
+        let far = |(a, b): &(&u8, &u8)| a.abs_diff(**b) > 48;
+        let wrong: Vec<_> = (seen.data().iter().zip(full.data()).enumerate())
+            .filter(|(_, pair)| far(pair))
+            .map(|(i, _)| (i / 4 % 900, i / 4 / 900))
+            .collect();
+        assert!(
+            wrong.is_empty(),
+            "{name}: {} restos, desde {:?} hasta {:?}",
+            wrong.len(),
+            wrong.first(),
+            wrong.last()
+        );
+        cache = ui.into_cache();
+        before = Some((layers, background));
+    };
+
+    step(&mut b, "inicio");
+    b.run(Command::Previous);
+    step(&mut b, "cambiar de pestaña");
+    for lang in ["markdown", "text", "markdown", "json", "text"] {
+        let lang = crate::core::lang::LANGUAGES.iter().find(|l| l.id == lang);
+        b.send(Message::Language(lang.unwrap()));
+        step(&mut b, "cambiar de lenguaje");
+    }
+    b.write("hola ");
+    step(&mut b, "escribir");
+    b.write("\n\n");
+    step(&mut b, "líneas nuevas");
+    b.run(Command::Find);
+    step(&mut b, "abrir la búsqueda");
+    b.send(Message::FindText("dos".into()));
+    step(&mut b, "buscar");
+    b.send(Message::Escape);
+    step(&mut b, "cerrar la búsqueda");
+    b.run(Command::Settings);
+    step(&mut b, "ajustes");
+    b.send(Message::Adjust(Command::Theme(Theme::Dark)));
+    step(&mut b, "tema");
+    b.send(Message::Adjust(Command::Dock(settings::Dock::Left)));
+    step(&mut b, "barra a la izquierda");
+    b.send(Message::Escape);
+    step(&mut b, "cerrar ajustes");
+    b.run(Command::Palette);
+    step(&mut b, "paleta");
+    b.send(Message::Escape);
+    b.run(Command::New);
+    step(&mut b, "pestaña nueva");
+    b.run(Command::Close);
+    step(&mut b, "cerrar pestaña");
+}
+
 fn found_update() -> crate::platform::update::Update {
     use cargo_packager_updater::{http::HeaderMap, Config, Update, UpdateFormat};
     Update {

@@ -419,7 +419,8 @@ impl App {
             .padding([7, 12])
             .handle(pick_list::Handle::None)
             .style(|_, status| pick_list::Style {
-                text_color: c.fg,
+                // Al cambiar su texto, iced solo repinta la mitad inferior: se pone encima.
+                text_color: Color::TRANSPARENT,
                 placeholder_color: c.muted,
                 handle_color: c.muted,
                 background: match status {
@@ -454,7 +455,9 @@ impl App {
                 Command::FormatJson,
             ));
         }
-        items.push(language.into());
+        let name = label(tab.lang.to_string(), c.fg).font(fonts::UI_MEDIUM);
+        let name = container(name).center_y(Fill).padding([0, 12]);
+        items.push(stack![language, name].into());
         items.push(action(
             format!("Ajuste de línea: {wraps}"),
             "Alternar ajuste de línea",
