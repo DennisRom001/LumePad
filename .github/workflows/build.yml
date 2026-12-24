@@ -123,7 +123,6 @@ jobs:
           SIGN_KEY: ${{ secrets.SIGN_KEY }}
           SIGN_PASSWORD: ${{ secrets.SIGN_PASSWORD }}
         run: |
-          rm -rf target/packager
           if [ "${{ inputs.release }}" = true ]; then
             export CARGO_PACKAGER_SIGN_PRIVATE_KEY="$SIGN_KEY" CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD="$SIGN_PASSWORD"
           else
@@ -131,7 +130,18 @@ jobs:
           fi
           target=()
           if [ "$RUNNER_OS" = macOS ]; then target=(--target universal-apple-darwin); fi
-          cargo packager --release --formats ${{ matrix.formats }} "${target[@]}"
+          # A veces macOS no puede desmontar la imagen del DMG («Resource busy») y basta con repetir.
+          tries=1
+          if [ "$RUNNER_OS" = macOS ]; then tries=3; fi
+          rm -rf target/packager
+          until cargo packager --release --formats ${{ matrix.formats }} "${target[@]}"; do
+            tries=$((tries - 1))
+            if [ "$tries" = 0 ]; then exit 1; fi
+            echo "::warning::No se pudieron crear los instaladores; se repite"
+            hdiutil detach "/Volumes/Lume Pad" -force || true
+            sleep 10
+            rm -rf target/packager
+          done
           ls -la target/packager
 
       - name: Probar los instaladores
