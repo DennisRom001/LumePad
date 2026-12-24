@@ -38,11 +38,26 @@ fn summons() -> impl iced::futures::Stream<Item = Message> {
     }
 }
 
+const SIZE: Size = Size::new(1180.0, 760.0);
+
+/// En una pantalla donde no cabe, la ventana empieza maximizada en vez de salirse.
+fn fit(id: window::Id) -> Task<Message> {
+    window::monitor_size(id).then(move |screen| match screen {
+        // El alto cuenta también la barra de título y la del sistema.
+        Some(screen) if screen.width < SIZE.width || screen.height < SIZE.height + 90.0 => {
+            window::maximize(id, true)
+        }
+        _ => Task::none(),
+    })
+}
+
 fn boot(data: Option<PathBuf>, files: Vec<PathBuf>) -> (App, Task<Message>) {
     *REQUESTS.lock().expect("arranque") = Some(platform::requests());
     let (app, start) = App::new(data, files);
-    let ready = window::latest()
-        .and_then(|id| window::scale_factor(id).map(move |scale| Message::WindowReady(id, scale)));
+    let ready = window::latest().and_then(|id| {
+        let scale = window::scale_factor(id).map(move |scale| Message::WindowReady(id, scale));
+        Task::batch([scale, fit(id)])
+    });
     let theme = system::theme().map(Message::SystemTheme);
     (app, Task::batch([ready, theme, start]))
 }
@@ -88,7 +103,7 @@ fn main() -> iced::Result {
     .style(App::style)
     .default_font(fonts::UI)
     .window(window::Settings {
-        size: Size::new(1180.0, 760.0),
+        size: SIZE,
         min_size: Some(Size::new(460.0, 360.0)),
         position: window::Position::Centered,
         icon: icon(),

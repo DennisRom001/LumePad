@@ -205,7 +205,6 @@ pub fn relaunch() {}
 mod tests {
     use super::*;
     use std::{
-        fs,
         io::{Read, Write},
         net::TcpListener,
         thread,
@@ -328,7 +327,7 @@ mod tests {
             target_of(&exe, Some(dir.path())),
             Some("windows-x86_64-msi")
         );
-        fs::write(dir.path().join("uninstall.exe"), "").unwrap();
+        std::fs::write(dir.path().join("uninstall.exe"), "").unwrap();
         assert_eq!(target_of(&exe, None), Some("windows-x86_64-nsis"));
     }
 }

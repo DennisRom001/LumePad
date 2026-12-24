@@ -564,6 +564,9 @@ Section Install
   WriteRegDWORD SHCTX "${UNINSTKEY}" "NoRepair" "1"
   WriteRegDWORD SHCTX "${UNINSTKEY}" "EstimatedSize" "${ESTIMATEDSIZE}"
 
+  ${GetOptions} $CMDLINE "/UPDATE" $R0
+  IfErrors 0 shortcuts_done
+
   ; Create start menu shortcut (GUI)
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
     Call CreateStartMenuShortcut
@@ -576,8 +579,6 @@ Section Install
   ${IfThen} $PassiveMode == 1 ${|} Goto check_ns_flag ${|}
   Goto shortcuts_done
   check_ns_flag:
-    ${GetOptions} $CMDLINE "/UPDATE" $R0
-    IfErrors 0 shortcuts_done
     ${GetOptions} $CMDLINE "/NS" $R0
     IfErrors 0 shortcuts_done
       Call CreateDesktopShortcut
