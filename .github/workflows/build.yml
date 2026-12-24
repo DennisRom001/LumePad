@@ -1,0 +1,167 @@
+# Comprueba el código, crea los instaladores de cada sistema y los prueba instalándolos.
+# Lo usan ci.yml (con una llave de un solo uso) y release.yml (con la llave de la app).
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+    secrets:
+      SIGN_KEY:
+      SIGN_PASSWORD:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  PACKAGER: 0.11.8
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, formats: "nsis,wix" }
+          # Intel: crea la misma app universal, y los de Apple Silicon no siempre están libres.
+          - { name: macos, os: macos-15-intel, formats: "app,dmg" }
+          - { name: linux, os: ubuntu-22.04, formats: "appimage,deb" }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust estable
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+          if [ "$RUNNER_OS" = macOS ]; then rustup target add aarch64-apple-darwin x86_64-apple-darwin; fi
+
+      - name: Herramientas de prueba (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb imagemagick x11-utils desktop-file-utils libfuse2 fonts-noto-color-emoji
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/cargo-packager*
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            !target/packager
+            !target/smoke
+          key: native-${{ matrix.name }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: native-${{ matrix.name }}-
+
+      - name: cargo-packager
+        run: command -v cargo-packager || cargo install cargo-packager --version "$PACKAGER" --locked
+
+      # Para probar la actualización automática sin tocar la llave de la app.
+      - name: Llave de un solo uso
+        run: |
+          mkdir -p target
+          cargo-packager signer generate --password prueba --path target/prueba.key --force
+          echo "LUMEPAD_TEST_UPDATE_PUBKEY=$(cat target/prueba.key.pub)" >> "$GITHUB_ENV"
+
+      - name: Comprobar la llave de la app
+        if: inputs.release
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.SIGN_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.SIGN_PASSWORD }}
+        run: |
+          echo prueba > target/prueba.txt
+          cargo-packager signer sign target/prueba.txt
+          python packaging/release.py key target/prueba.txt.sig || python3 packaging/release.py key target/prueba.txt.sig
+
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+        env:
+          LUMEPAD_TEST_UPDATE_URL: http://127.0.0.1:47811/latest.json
+          LUMEPAD_TEST_VERSION: 0.1.9
+      # También compila el ejemplo que usa packaging/smoke.py.
+      - run: cargo test --locked
+        env:
+          LUMEPAD_TEST_UPDATE_URL: http://127.0.0.1:47811/latest.json
+          LUMEPAD_TEST_VERSION: 0.1.9
+
+      - name: Compilar
+        run: |
+          unset LUMEPAD_TEST_UPDATE_PUBKEY
+          if [ "$RUNNER_OS" = macOS ]; then
+            universal=target/universal-apple-darwin/release
+            mkdir -p "$universal"
+            cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+            lipo -create -output "$universal/lume-pad" target/{aarch64,x86_64}-apple-darwin/release/lume-pad
+          else
+            cargo build --release --locked
+          fi
+
+      # cargo-packager lo descarga sin permiso de ejecución para todos y appimagetool lo rechaza.
+      # Si ya está en su carpeta, usa este.
+      - name: Lanzador de la AppImage
+        if: runner.os == 'Linux'
+        run: |
+          tools=~/.cache/.cargo-packager/AppImage
+          mkdir -p "$tools"
+          curl -fsSL --retry 3 -o "$tools/AppRun-x86_64" https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          echo "f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f  $tools/AppRun-x86_64" | sha256sum -c
+          chmod 755 "$tools/AppRun-x86_64"
+
+      - name: Crear los instaladores
+        env:
+          SIGN_KEY: ${{ secrets.SIGN_KEY }}
+          SIGN_PASSWORD: ${{ secrets.SIGN_PASSWORD }}
+        run: |
+          rm -rf target/packager
+          if [ "${{ inputs.release }}" = true ]; then
+            export CARGO_PACKAGER_SIGN_PRIVATE_KEY="$SIGN_KEY" CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD="$SIGN_PASSWORD"
+          else
+            export CARGO_PACKAGER_SIGN_PRIVATE_KEY="$(cat target/prueba.key)" CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD=prueba
+          fi
+          target=()
+          if [ "$RUNNER_OS" = macOS ]; then target=(--target universal-apple-darwin); fi
+          cargo packager --release --formats ${{ matrix.formats }} "${target[@]}"
+          ls -la target/packager
+
+      - name: Probar los instaladores
+        env:
+          PYTHONUTF8: "1"
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python=python3; run=()
+          if [ "$RUNNER_OS" = Windows ]; then python=python; fi
+          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a -s "-screen 0 1280x860x24"); fi
+          "${run[@]}" "$python" packaging/smoke.py
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: capturas-${{ matrix.name }}
+          path: target/smoke
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          if-no-files-found: error
+          retention-days: ${{ inputs.release && 3 || 7 }}
+          path: |
+            target/packager/*.exe
+            target/packager/*.msi
+            target/packager/*.dmg
+            target/packager/*.app.tar.gz
+            target/packager/*.AppImage
+            target/packager/*.deb
+            ${{ inputs.release && 'target/packager/*.sig' || '' }}

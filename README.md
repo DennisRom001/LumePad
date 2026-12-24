@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src-tauri/icons/128x128@2x.png" alt="Lume Pad" width="112" />
+<img src="assets/icons/app/128x128@2x.png" alt="Lume Pad" width="112" />
 
 # Lume Pad
 
@@ -12,7 +12,7 @@
 [![Latest release](https://img.shields.io/github/v/release/DennisRom001/LumePad?color=2e9e6b)](https://github.com/DennisRom001/LumePad/releases/latest)
 [![Platforms: Windows · macOS · Linux](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-2e9e6b.svg)](#installation)
 [![CI](https://github.com/DennisRom001/LumePad/actions/workflows/ci.yml/badge.svg)](https://github.com/DennisRom001/LumePad/actions/workflows/ci.yml)
-[![Built with Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-2e9e6b.svg)](https://tauri.app)
+[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-2e9e6b.svg)](https://www.rust-lang.org)
 
 </div>
 
@@ -22,14 +22,14 @@
 
 ---
 
-Lume Pad takes the approach of Notepad++ (open it, type, close it, lose nothing) and gives it the look of a **Tactile Workspace**: editor cards on a soft grid, a tab dock you can place on any side, and light and dark themes. It runs on Tauri 2 and Rust, using the web view your system already has instead of bundling a browser.
+Lume Pad takes the approach of Notepad++ (open it, type, close it, lose nothing) and gives it the look of a **Tactile Workspace**: an editor card on a soft grid, a tab dock you can place on any side, and light and dark themes. It is a single native program written in Rust, with no browser engine inside: on Windows, eight empty tabs take about 12 MB of memory and no CPU while idle.
 
 The interface is currently in Spanish.
 
 ## Features
 
 - **Persistent session.** Close the window with unsaved work and find it again when you reopen.
-- **Split view** and a tab dock at the top, bottom, left or right.
+- **Tab dock** at the top, bottom, left or right.
 - **Command palette** with every action and its shortcut.
 - **Syntax highlighting** for JSON, YAML, TOML, Markdown, logs, SQL, Python, Rust, JavaScript, HTML, CSS and more, plus JSON formatting.
 - **Respects your files.** Encoding (UTF-8, UTF-16, Windows-1252) and line endings are kept as they were.
@@ -43,8 +43,8 @@ Download the installer for your system from the [latest release](https://github.
 
 | System | File | Notes |
 |---|---|---|
-| **Windows 10/11** (x64) | `LumePad_x.y.z_x64-setup.exe` or `LumePad_x.y.z_x64_en-US.msi` | Installs WebView2 if it is missing. |
-| **macOS 13.3+** (Apple silicon and Intel) | `LumePad_x.y.z_universal.dmg` | Drag Lume Pad to Applications. |
+| **Windows 10/11** (x64) | `LumePad_x.y.z_x64-setup.exe` or `LumePad_x.y.z_x64_en-US.msi` | No extra components needed. |
+| **macOS 11+** (Apple silicon and Intel) | `LumePad_x.y.z_universal.dmg` | Drag Lume Pad to Applications. |
 | **Linux** (x86-64, Ubuntu 22.04 or newer) | `LumePad_x.y.z_amd64.AppImage` or `.deb` | See below. |
 
 **Windows.** The installer has no commercial code-signing certificate, so SmartScreen may show a warning. Choose **More info → Run anyway**. If **Smart App Control** is turned on, Windows can block the app with no way to allow it.
@@ -61,7 +61,7 @@ xattr -dr com.apple.quarantine "/Applications/Lume Pad.app"
 chmod +x LumePad_*_amd64.AppImage && ./LumePad_*_amd64.AppImage
 ```
 
-or install the package:
+or install the package (the open and save dialogs use `xdg-desktop-portal`, included in GNOME and KDE):
 
 ```bash
 sudo apt install ./LumePad_*_amd64.deb
@@ -89,7 +89,6 @@ Nothing is downloaded until you click **Instalar y reiniciar**. Every update is 
 | Save / save as | `Ctrl+S` / `Ctrl+Shift+S` | `⌘S` / `⇧⌘S` |
 | Find / replace | `Ctrl+F` / `Ctrl+H` | `⌘F` / `⌘H` |
 | Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `⌃Tab` / `⌃⇧Tab` |
-| Split view | `Ctrl+\` | `⌘\` |
 | Toggle line wrap | `Alt+Z` | `⌥Z` |
 | Format JSON | `Alt+Shift+F` | `⌥⇧F` |
 | Text size: larger / smaller / reset | `Ctrl++` / `Ctrl+-` / `Ctrl+0` | `⌘+` / `⌘-` / `⌘0` |
@@ -97,23 +96,22 @@ Nothing is downloaded until you click **Instalar y reiniciar**. Every update is 
 
 ## Development
 
-You need Node.js 22.12 or newer, stable [Rust](https://rustup.rs/) (1.94 or newer) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
+You need stable [Rust](https://rustup.rs/), 1.94 or newer. There is nothing else to install.
 
 ```bash
 git clone https://github.com/DennisRom001/LumePad.git
 cd LumePad
-npm install
-npm run tauri dev
+cargo run --release
 ```
 
 | Command | What it does |
 |---|---|
-| `npm run tauri dev` | Runs the app with hot reload |
-| `npm run tauri build` | Builds the installers in `src-tauri/target/release/bundle/` |
-| `npm test` | Interface tests |
-| `cargo test --manifest-path src-tauri/Cargo.toml` | Rust tests (run `npm run build` first) |
+| `cargo run --release` | Runs the app |
+| `cargo test` | Runs the tests |
+| `cargo clippy --all-targets` | Checks the code |
+| `cargo packager --release` | Builds the installers in `target/packager/` (needs `cargo install cargo-packager --version 0.11.8 --locked`) |
 
-To release a version, set the same number in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then push a matching tag such as `v0.1.0`. GitHub Actions builds, signs and publishes it.
+To release a version, set the number in `Cargo.toml`, then push a matching tag such as `v0.2.0`. GitHub Actions builds, tests, signs and publishes it.
 
 ## License
 

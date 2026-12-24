@@ -1,17 +1,12 @@
-# Dependencias y compilación
-node_modules/
-dist/
-src-tauri/target/
-src-tauri/gen/schemas/
-*.tsbuildinfo
+# Compilación
+/target/
+__pycache__/
 
 # Datos locales: pueden contener rutas personales
 graphify-out/
 .graphifyignore
 .impeccable/
 .claude/
-.claude/settings.local.json
-*.local
 
 # Secretos y certificados de firma
 .env

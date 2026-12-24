@@ -1,0 +1,137 @@
+[package]
+name = "lume-pad"
+version = "0.2.0"
+description = "Editor de texto y código rápido y local"
+edition = "2021"
+rust-version = "1.94"
+license = "MIT"
+repository = "https://github.com/DennisRom001/LumePad"
+
+default-run = "lume-pad"
+
+[lib]
+name = "lume_pad"
+
+[dependencies]
+# Solo CPU: dibujar con la GPU sube la memoria de unos 10 MB a más de 100 MB.
+iced = { version = "=0.14.0", default-features = false, features = ["tiny-skia", "thread-pool", "advanced", "x11", "wayland", "linux-theme-detection", "svg"] }
+ropey = { version = "=1.6.1", default-features = false, features = ["simd"] }
+unicode-segmentation = "1.12"
+regex = "1.11"
+memchr = "2.7"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+encoding_rs = "0.8.44"
+tempfile = "3.27"
+thiserror = "2.0.21"
+dirs = "6.0"
+url = "2.5"
+rfd = "0.18"
+interprocess = "2.4"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+
+# Cada sistema con su propio TLS: el ejecutable no carga con otro.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+cargo-packager-updater = { version = "=0.2.3", default-features = false, features = ["native-tls"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+cargo-packager-updater = { version = "=0.2.3", default-features = false, features = ["rustls-tls"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString", "NSURL", "NSAppleEventManager", "NSAppleEventDescriptor"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[dev-dependencies]
+iced_runtime = "=0.14.0"
+iced_tiny_skia = "=0.14.1"
+tiny-skia = "0.11"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# Instaladores: `cargo packager --release`
+[package.metadata.packager]
+product-name = "Lume Pad"
+identifier = "app.lumepad.desktop"
+category = "DeveloperTool"
+copyright = "Licencia MIT"
+out-dir = "target/packager"
+icons = [
+    "assets/icons/app/32x32.png",
+    "assets/icons/app/128x128.png",
+    "assets/icons/app/128x128@2x.png",
+    "assets/icons/app/icon.icns",
+    "assets/icons/app/icon.ico",
+]
+
+[package.metadata.packager.windows]
+allow-downgrades = true
+
+[package.metadata.packager.nsis]
+template = "packaging/installer.nsi"
+installer-icon = "assets/icons/app/icon.ico"
+languages = ["Spanish"]
+appdata-paths = ["$APPDATA/$IDENTIFIER", "$LOCALAPPDATA/$IDENTIFIER"]
+
+[package.metadata.packager.wix]
+template = "packaging/main.wxs"
+
+[package.metadata.packager.macos]
+signing-identity = "-"
+minimum-system-version = "11.0"
+
+# Se cargan al abrir la ventana, así que el paquete no las detecta solo.
+[package.metadata.packager.deb]
+depends = ["libc6 (>= 2.35)", "libx11-6", "libx11-xcb1", "libxcursor1", "libxi6", "libxkbcommon0", "libxkbcommon-x11-0"]
+section = "editors"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["txt"]
+name = "LumePad.Texto"
+description = "Documento de texto"
+mime-type = "text/plain"
+role = "editor"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["md"]
+name = "LumePad.Markdown"
+description = "Documento Markdown"
+mime-type = "text/markdown"
+role = "editor"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["log"]
+name = "LumePad.Log"
+description = "Registro"
+mime-type = "text/x-log"
+role = "editor"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["json"]
+name = "LumePad.JSON"
+description = "Archivo JSON"
+mime-type = "application/json"
+role = "editor"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["yaml", "yml"]
+name = "LumePad.YAML"
+description = "Archivo YAML"
+mime-type = "application/yaml"
+role = "editor"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["toml"]
+name = "LumePad.TOML"
+description = "Archivo TOML"
+mime-type = "application/toml"
+role = "editor"
