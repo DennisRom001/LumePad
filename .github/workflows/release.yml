@@ -86,14 +86,15 @@ jobs:
           name: ${{ matrix.name }}
           if-no-files-found: error
           retention-days: 3
+          # Un solo nivel: Tauri deja sus herramientas en bundle/appimage/tools.
           path: |
-            src-tauri/target/**/release/bundle/**/*.exe
-            src-tauri/target/**/release/bundle/**/*.msi
-            src-tauri/target/**/release/bundle/**/*.dmg
-            src-tauri/target/**/release/bundle/**/*.app.tar.gz
-            src-tauri/target/**/release/bundle/**/*.AppImage
-            src-tauri/target/**/release/bundle/**/*.deb
-            src-tauri/target/**/release/bundle/**/*.sig
+            src-tauri/target/**/release/bundle/*/*.exe
+            src-tauri/target/**/release/bundle/*/*.msi
+            src-tauri/target/**/release/bundle/*/*.dmg
+            src-tauri/target/**/release/bundle/*/*.app.tar.gz
+            src-tauri/target/**/release/bundle/*/*.AppImage
+            src-tauri/target/**/release/bundle/*/*.deb
+            src-tauri/target/**/release/bundle/*/*.sig
 
   publish:
     needs: build

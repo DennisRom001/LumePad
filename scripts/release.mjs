@@ -70,8 +70,8 @@ function bundle(tag, from, to) {
   const files = readdirSync(from, { recursive: true, withFileTypes: true })
     .filter((f) => f.isFile())
     .map((f) => join(f.parentPath, f.name));
-  const only = (pattern) => {
-    const found = files.filter((f) => pattern.test(f));
+  const only = (pattern, from = files) => {
+    const found = from.filter((f) => pattern.test(f));
     if (found.length !== 1) fail(`Se esperaba un archivo ${pattern} y hay ${found.length}`);
     return found[0];
   };
@@ -86,9 +86,11 @@ function bundle(tag, from, to) {
   mkdirSync(to, { recursive: true });
   publish(only(/\.dmg$/));
   const platforms = {};
+  // Los artefactos propios llevan su firma al lado; las herramientas de Tauri, no.
+  const signed = files.filter((f) => files.includes(`${f}.sig`));
   for (const [pattern, targets] of UPDATES) {
-    const file = only(pattern);
-    const signature = readFileSync(only(new RegExp(`${pattern.source.slice(0, -1)}\\.sig$`)), "utf8").trim();
+    const file = only(pattern, signed);
+    const signature = readFileSync(`${file}.sig`, "utf8").trim();
     assertSignedByAppKey(signature, basename(file));
     const url = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${tag}/${publish(file)}`;
     for (const target of targets) platforms[target] = { signature, url };
